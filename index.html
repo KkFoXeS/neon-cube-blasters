@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neon Cube Blasters</title>
+  <style>
+    *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}
+    body{background:radial-gradient(circle at 50% 20%,#1d0966 0,#09001d 48%,#03000c 100%);color:#fff;font-family:monospace;touch-action:none;user-select:none}
+    canvas{position:fixed;inset:0;width:100%;height:100%;cursor:crosshair}
+    #hud{position:fixed;inset:18px 20px auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-weight:900;text-shadow:0 0 12px #4ff7ff}
+    #score{color:#4ff7ff;font-size:clamp(18px,3vw,34px)}#time{color:#ff4fd8;font-size:clamp(18px,3vw,34px)}
+    #menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 32px));padding:28px;border:3px solid #4ff7ff;border-radius:18px;background:rgba(10,0,42,.94);box-shadow:0 0 30px #4ff7ff,inset 0 0 30px rgba(255,79,216,.12);text-align:center}
+    h1{margin:0 0 8px;color:#ff4fd8;font-size:clamp(28px,7vw,48px);text-shadow:0 0 18px #ff4fd8}#status{min-height:24px;margin:8px 0 18px;color:#ffe95c}
+    .modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}button{min-height:64px;border:2px solid #ff4fd8;border-radius:10px;background:#28043b;color:#fff;font:900 16px monospace;cursor:pointer;box-shadow:0 0 12px rgba(255,79,216,.5)}
+    button:hover,button:focus{background:#ff4fd8;color:#12002b;outline:none}#crosshair{position:fixed;width:24px;height:24px;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 12px #4ff7ff;display:none}
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud"><div id="score">CUBES 0</div><div id="time">TIME 30</div></div>
+  <div id="crosshair"></div>
+  <div id="menu">
+    <h1>NEON CUBE BLASTERS</h1>
+    <div id="status">Choose a mode</div>
+    <div class="modes">
+      <button data-mode="easy">NOOB MODE<br><small>30 seconds</small></button>
+      <button data-mode="normal">OKAY MODE<br><small>20 seconds</small></button>
+      <button data-mode="hard">OH NO MODE<br><small>15 seconds</small></button>
+      <button data-mode="pro">PRO MODE<br><small>10 seconds</small></button>
+    </div>
+  </div>
+  <script>
+    const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d');
+    const menu=document.querySelector('#menu'),status=document.querySelector('#status'),scoreEl=document.querySelector('#score'),timeEl=document.querySelector('#time'),crosshair=document.querySelector('#crosshair');
+    let w=0,h=0,dpr=1,running=false,score=0,timeLeft=30,targets=[],particles=[],last=0,spawnAt=0;
+    let modeConfig={life:3000,spawn:700,speed:0};
+    let best=Number(localStorage.getItem('neonBest')||0);
+    function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+    addEventListener('resize',resize);resize();
+    function random(min,max){return min+Math.random()*(max-min)}
+    function spawn(){
+      const size=random(24,Math.min(74,w*.07)),color=`hsl(${Math.floor(random(170,330))} 100% 62%)`;
+      targets.push({x:random(size+10,w-size-10),y:random(size+90,h-size-30),size,color,born:performance.now(),life:modeConfig.life*random(.75,1.25),rotation:random(-.5,.5),vy:random(-modeConfig.speed,modeConfig.speed)});
+    }
+    function burst(x,y,color){for(let i=0;i<16;i++){const angle=random(0,Math.PI*2),speed=random(60,260);particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:.55,color})}}
+    function start(mode){
+      const configs={easy:{life:5000,spawn:900,speed:12},normal:{life:3500,spawn:650,speed:24},hard:{life:2200,spawn:450,speed:38},pro:{life:1100,spawn:320,speed:60}};
+      modeConfig=configs[mode];const seconds={easy:30,normal:20,hard:15,pro:10}[mode];
+      score=0;timeLeft=seconds;targets=[];particles=[];menu.style.display='none';crosshair.style.display='block';running=true;spawnAt=performance.now();last=performance.now();
+      scoreEl.textContent='CUBES 0';timeEl.textContent=`TIME ${timeLeft}`;requestAnimationFrame(loop);
+    }
+    function endGame(){
+      running=false;crosshair.style.display='none';
+      if(score>best){best=score;localStorage.setItem('neonBest',String(best))}
+      status.textContent=`Round over - ${score} cubes. Best: ${best}`;menu.style.display='block';
+    }
+    function loop(now){
+      if(!running)return;
+      const dt=Math.min((now-last)/1000,.05);last=now;timeLeft=Math.max(0,timeLeft-dt);timeEl.textContent=`TIME ${Math.ceil(timeLeft)}`;
+      if(timeLeft<=0){endGame();ctx.clearRect(0,0,w,h);return}
+      if(now>=spawnAt&&targets.length<14){spawn();spawnAt=now+modeConfig.spawn}
+      ctx.clearRect(0,0,w,h);ctx.globalAlpha=.14;ctx.strokeStyle='#ff4fd8';ctx.lineWidth=1;
+      for(let y=0;y<h;y+=52){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}ctx.globalAlpha=1;
+      for(let i=targets.length-1;i>=0;i--){
+        const t=targets[i];t.y+=t.vy*dt;if(t.y<t.size||t.y>h-t.size)t.vy*=-1;
+        const age=now-t.born,alpha=Math.max(0,1-age/t.life);
+        ctx.save();ctx.translate(t.x,t.y);ctx.rotate(t.rotation);ctx.globalAlpha=alpha;ctx.shadowBlur=28;ctx.shadowColor=t.color;ctx.fillStyle=t.color;
+        ctx.fillRect(-t.size/2,-t.size/2,t.size,t.size);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.strokeRect(-t.size/2,-t.size/2,t.size,t.size);ctx.restore();
+        if(age>=t.life)targets.splice(i,1);
+      }
+      for(let i=particles.length-1;i>=0;i--){
+        const p=particles[i];p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=180*dt;ctx.globalAlpha=Math.max(0,p.life*2);ctx.fillStyle=p.color;ctx.shadowBlur=10;ctx.shadowColor=p.color;ctx.fillRect(p.x-3,p.y-3,6,6);
+        if(p.life<=0)particles.splice(i,1);
+      }
+      ctx.globalAlpha=1;requestAnimationFrame(loop);
+    }
+    function shoot(clientX,clientY){
+      if(!running)return;
+      for(let i=targets.length-1;i>=0;i--){
+        const t=targets[i];
+        if(Math.abs(clientX-t.x)<=t.size/2&&Math.abs(clientY-t.y)<=t.size/2){score++;scoreEl.textContent=`CUBES ${score}`;burst(t.x,t.y,t.color);targets.splice(i,1);break}
+      }
+    }
+    addEventListener('pointermove',event=>{crosshair.style.left=`${event.clientX}px`;crosshair.style.top=`${event.clientY}px`});
+    addEventListener('pointerdown',event=>shoot(event.clientX,event.clientY));
+    document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>start(button.dataset.mode)));
+  </script>
+</body>
+</html>
